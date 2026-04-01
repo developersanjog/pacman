@@ -1,0 +1,13 @@
+{
+  "name": "pacman-game",
+  "version": "1.0.0",
+  "description": "A multiplayer-ready web-based Pac-Man game.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "socket.io": "^4.8.0"
+  }
+}
