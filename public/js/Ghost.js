@@ -2,16 +2,28 @@ export class Ghost {
     constructor(x, y, radius, velocity, color) {
         this.x = x;
         this.y = y;
+        this.startX = x; // Memory of original spawn for "eaten" mechanics
+        this.startY = y;
         this.radius = radius;
         this.velocity = velocity;
         this.color = color || 'red';
-        this.speed = 2; // Must divide tileSize perfectly for exact center intersections
+        this.speed = 2; // Must divide tileSize perfectly
+        
+        this.state = 'normal'; // 'normal' | 'frightened'
+        this.frightenedTimer = null;
     }
 
     draw(ctx) {
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        ctx.fillStyle = this.color;
+        
+        // Color override logic for frightened states
+        if (this.state === 'frightened') {
+            ctx.fillStyle = '#1A1AFF'; // Blue ghost mode
+        } else {
+            ctx.fillStyle = this.color;
+        }
+        
         ctx.fill();
         ctx.closePath();
     }
@@ -20,15 +32,41 @@ export class Ghost {
         return Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
     }
 
+    becomeFrightened() {
+        this.state = 'frightened';
+        
+        // Clear any active running timer to prevent immediate reversion
+        if (this.frightenedTimer) {
+            clearTimeout(this.frightenedTimer);
+        }
+        
+        // Establish exactly 10,000 milliseconds of fright duration
+        this.frightenedTimer = setTimeout(() => {
+            if (this.state === 'frightened') {
+                this.state = 'normal';
+            }
+        }, 10000);
+    }
+    
+    resetToSpawn() {
+        this.x = this.startX;
+        this.y = this.startY;
+        this.state = 'normal';
+        this.velocity = { x: this.speed, y: 0 }; // Restart their engine slightly
+        
+        if (this.frightenedTimer) {
+            clearTimeout(this.frightenedTimer);
+            this.frightenedTimer = null;
+        }
+    }
+
     update(grid, tileSize, player) {
         const col = Math.floor(this.x / tileSize);
         const row = Math.floor(this.y / tileSize);
 
-        // Calculate the exact center of the current tile
         const centerX = col * tileSize + tileSize / 2;
         const centerY = row * tileSize + tileSize / 2;
 
-        // The Ghost only makes AI pathfinding decisions when exactly dead-center of a tile intersection
         if (this.x === centerX && this.y === centerY) {
             const directions = [
                 { x: this.speed, y: 0 },
@@ -40,51 +78,51 @@ export class Ghost {
             let validDirections = [];
 
             for (let dir of directions) {
-                // Rule: Ghosts cannot reverse direction instantly 180 degrees
+                // Rule: Ghosts cannot reverse direction instantly
                 if (this.velocity.x !== 0 || this.velocity.y !== 0) {
                     if (dir.x === -this.velocity.x && dir.y === -this.velocity.y) {
                         continue;
                     }
                 }
 
-                // Predict next grid coordinate to see if it's an open path
                 const nextCol = col + Math.sign(dir.x);
                 const nextRow = row + Math.sign(dir.y);
 
-                // Check out of bounds and wall collision
                 if (grid[nextRow] && grid[nextRow][nextCol] !== undefined) {
-                    if (grid[nextRow][nextCol] !== 1) { // 1 is a wall
+                    if (grid[nextRow][nextCol] !== 1) { 
                         validDirections.push(dir);
                     }
                 }
             }
 
-            // In dead-ends, ghost must reverse
             if (validDirections.length === 0) {
+                // Must reverse inside a theoretical dead-end
                 this.velocity = { x: -this.velocity.x, y: -this.velocity.y };
             } else {
-                // Check which valid intersection move gets the ghost closest directly to the player
-                let bestDir = validDirections[0];
-                let minDistance = Infinity;
+                if (this.state === 'frightened') {
+                    // Under Power-Pellet effect, AI randomly chooses paths rather than tracking
+                    this.velocity = validDirections[Math.floor(Math.random() * validDirections.length)];
+                } else {
+                    // Normal state: Pursue Player actively tracking Euclidean distance reductions
+                    let bestDir = validDirections[0];
+                    let minDistance = Infinity;
 
-                for (let dir of validDirections) {
-                    // Simulate coordinates of moving 1 tile into this direction
-                    const nextTileX = centerX + Math.sign(dir.x) * tileSize;
-                    const nextTileY = centerY + Math.sign(dir.y) * tileSize;
+                    for (let dir of validDirections) {
+                        const nextTileX = centerX + Math.sign(dir.x) * tileSize;
+                        const nextTileY = centerY + Math.sign(dir.y) * tileSize;
 
-                    // Calculate straight line distance (greedy approach similar to classic AI)
-                    const dist = this.calculateDistance(nextTileX, nextTileY, player.x, player.y);
-                    if (dist < minDistance) {
-                        minDistance = dist;
-                        bestDir = dir;
+                        const dist = this.calculateDistance(nextTileX, nextTileY, player.x, player.y);
+                        if (dist < minDistance) {
+                            minDistance = dist;
+                            bestDir = dir;
+                        }
                     }
+                    this.velocity = bestDir;
                 }
-                
-                this.velocity = bestDir;
             }
         }
 
-        // Apply continuous movement
+        // Apply continuous linear movement mapped securely outside decision branches
         this.x += this.velocity.x;
         this.y += this.velocity.y;
     }

@@ -25,6 +25,7 @@
 <body>
     <div id="game-container">
         <h1>Pac-Man Game</h1>
+        <h2 id="score-display">Score: 0</h2>
         <canvas id="gameCanvas" width="800" height="600"></canvas>
     </div>
     
@@ -34,6 +35,7 @@
         import { GameMap } from './js/Map.js';
         import { Player } from './js/Player.js';
         import { Ghost } from './js/Ghost.js';
+        import { GameManager } from './js/GameManager.js';
 
         // Simple client-side initialization to test socket connection
         const socket = io();
@@ -53,24 +55,11 @@
         // Start Ghost at Column 10, Row 9 (center is 210, 190)
         const ghost = new Ghost(210, 190, 8, { x: 2, y: 0 }, 'red');
 
-        // Animation Loop
-        function gameLoop() {
-            // 1. Draw Map (Handles clearing the canvas too)
-            map.render();
-            
-            // 2. Update Entities
-            player.update(map.grid, map.tileSize);
-            ghost.update(map.grid, map.tileSize, player);
-            
-            // 3. Draw Entities
-            player.draw(ctx);
-            ghost.draw(ctx);
-            
-            requestAnimationFrame(gameLoop);
-        }
+        // Centralize logic within GameManager instance
+        const game = new GameManager(ctx, map, player, [ghost]);
 
-        // Start Loop
-        requestAnimationFrame(gameLoop);
+        // Launch unified game loop
+        game.start();
     </script>
 </body>
 </html>
